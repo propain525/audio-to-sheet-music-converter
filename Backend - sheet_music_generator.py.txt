@@ -1,0 +1,241 @@
+"""  
+Module for generating sheet music from note data  
+Uses music21 library for music theory computations  
+"""
+import os  
+import tempfile  
+from music21 import stream, note, tempo, key, meter, clef, midi, converter, tempo  
+from config import Config
+def generate_sheet_music(notes_data, file_id):  
+"""  
+Generate sheet music data from transcribed notes  
+Returns structured representation of sheet music  
+"""  
+# Create Music21 stream  
+score = stream.Score()  
+part = stream.Part()
+
+```
+# Add tempo marking (estimated)
+# In practice, this would be detected from the audio
+metronome_mark = tempo.MetronomeMark(number=120)
+score.insert(0, metronome_mark)
+
+# Process notes and convert to Music21 notes
+for note_data in notes_data:
+    try:
+        # Create Music21 note
+        m21_note = note.Note(note_data['pitch'])
+        m21_note.duration = note.Duration(note_data['duration'])
+        m21_note.offset = note_data['start_time']
+        
+        part.append(m21_note)
+    except Exception as e:
+        print(f"Error processing note {note_data}: {e}")
+        continue
+
+score.insert(0, part)
+
+# Generate structured sheet music representation
+sheet_music_data = {
+    'file_id': file_id,
+    'title': f'Transcribed from Video - {file_id}',
+    'composer': 'Transcribed by Audio-to-Sheet Music Converter',
+    'tempo': 120,  # Default tempo
+    'key_signature': 'C',  # Will be improved with actual key detection
+    'time_signature': '4/4',  # Default time signature
+    'clef': 'treble',
+    'measures': [],
+    'notes': notes_data
+}
+
+# Group notes into measures based on time signature
+measures = group_notes_into_measures(notes_data, 4.0)  # 4/4 time
+sheet_music_data['measures'] = measures
+
+return sheet_music_data
+```
+
+def group_notes_into_measures(notes_data, beats_per_measure):  
+"""  
+Group notes into measures based on time signature  
+"""  
+measures = []  
+current_measure = []  
+current_beat = 0
+
+```
+for note_data in notes_data:
+    note_start = note_data['start_time']
+    note_duration = note_data['duration']
+    
+    # Check if note starts in a new measure
+    while note_start >= current_beat + beats_per_measure:
+        if current_measure:
+            measures.append({
+                'notes': current_measure,
+                'start_time': current_beat,
+                'duration': beats_per_measure
+            })
+            current_measure = []
+        current_beat += beats_per_measure
+    
+    current_measure.append(note_data)
+
+# Add last measure
+if current_measure:
+    measures.append({
+        'notes': current_measure,
+        'start_time': current_beat,
+        'duration': beats_per_measure
+    })
+
+return measures
+```
+
+def export_musicxml(sheet_music_data, file_id):  
+"""  
+Export sheet music to MusicXML format  
+"""  
+# Create Music21 stream from sheet music data  
+score = stream.Score()  
+part = stream.Part()
+
+```
+# Add tempo
+metronome_mark = tempo.MetronomeMark(number=sheet_music_data['tempo'])
+score.insert(0, metronome_mark)
+
+# Add key signature
+try:
+    key_sig = key.Key(sheet_music_data['key_signature'])
+    part.insert(0, key_sig)
+except:
+    pass  # Use default key
+
+# Add time signature
+try:
+    time_sig = meter.TimeSignature(sheet_music_data['time_signature'])
+    part.insert(0, time_sig)
+except:
+    pass  # Use default time signature
+
+# Add clef
+try:
+    if sheet_music_data['clef'] == 'treble':
+        part.insert(0, clef.TrebleClef())
+    elif sheet_music_data['clef'] == 'bass':
+        part.insert(0, clef.BassClef())
+except:
+    pass
+
+# Add notes
+for note_data in sheet_music_data['notes']:
+    try:
+        m21_note = note.Note(note_data['pitch'])
+        m21_note.duration = note.Duration(note_data['duration'])
+        m21_note.offset = note_data['start_time']
+        part.append(m21_note)
+    except Exception as e:
+        print(f"Error creating note: {e}")
+        continue
+
+score.insert(0, part)
+
+# Export to MusicXML
+export_path = os.path.join(
+    Config.RESULTS_FOLDER, 
+    f"{file_id}_output.musicxml"
+)
+
+score.write('musicxml', fp=export_path)
+return export_path
+```
+
+def export_midi(sheet_music_data, file_id):  
+"""  
+Export sheet music to MIDI format  
+"""  
+# Create MIDI stream  
+score = stream.Score()  
+part = stream.Part()
+
+```
+# Add tempo
+metronome_mark = tempo.MetronomeMark(number=sheet_music_data['tempo'])
+score.insert(0, metronome_mark)
+
+# Add notes
+for note_data in sheet_music_data['notes']:
+    try:
+        m21_note = note.Note(note_data['pitch'])
+        m21_note.duration = note.Duration(note_data['duration'])
+        m21_note.offset = note_data['start_time']
+        part.append(m21_note)
+    except Exception as e:
+        print(f"Error creating MIDI note: {e}")
+        continue
+
+score.insert(0, part)
+
+# Export to MIDI
+export_path = os.path.join(
+    Config.RESULTS_FOLDER, 
+    f"{file_id}_output.mid"
+)
+
+score.write('midi', fp=export_path)
+return export_path
+```
+
+def export_pdf(sheet_music_data, file_id):  
+"""  
+Export sheet music to PDF format  
+Requires LilyPond to be installed  
+"""  
+# Create Music21 stream (same as MusicXML export)  
+score = stream.Score()  
+part = stream.Part()
+
+```
+metronome_mark = tempo.MetronomeMark(number=sheet_music_data['tempo'])
+score.insert(0, metronome_mark)
+
+try:
+    key_sig = key.Key(sheet_music_data['key_signature'])
+    part.insert(0, key_sig)
+except:
+    pass
+
+try:
+    time_sig = meter.TimeSignature(sheet_music_data['time_signature'])
+    part.insert(0, time_sig)
+except:
+    pass
+
+# Add notes
+for note_data in sheet_music_data['notes']:
+    try:
+        m21_note = note.Note(note_data['pitch'])
+        m21_note.duration = note.Duration(note_data['duration'])
+        m21_note.offset = note_data['start_time']
+        part.append(m21_note)
+    except Exception as e:
+        continue
+
+score.insert(0, part)
+
+# Export to PDF (requires LilyPond)
+export_path = os.path.join(
+    Config.RESULTS_FOLDER, 
+    f"{file_id}_output.pdf"
+)
+
+try:
+    score.write('lilypond', fp=export_path)
+except:
+    # Fallback to MusicXML if LilyPond not available
+    export_path = export_musicxml(sheet_music_data, file_id)
+
+return export_path
+```

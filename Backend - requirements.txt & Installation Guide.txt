@@ -1,0 +1,92 @@
+# Audio-to-Sheet Music Converter - Installation Guide
+
+## System Requirements
+
+*   Python 3.8+
+    
+*   FFmpeg (for video/audio processing)
+    
+*   LilyPond (for PDF sheet music export)
+    
+
+## Installation
+
+### 1. Install System Dependencies
+
+#### macOS (using Homebrew):
+
+```bash
+brew install ffmpeg lilypond
+```
+
+#### Ubuntu/Debian:
+
+```bash
+sudo apt-get update
+sudo apt-get install ffmpeg lilypond
+```
+
+#### Windows:
+
+Download FFmpeg from [https://ffmpeg.org/download.html](https://ffmpeg.org/download.html)  
+Download LilyPond from [http://lilypond.org/](http://lilypond.org/)
+
+### 2. Create Virtual Environment
+
+```bash
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+```
+
+### 3. Install Python Dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### 4. Directory Structure
+
+```
+project/
+├── app.py                 # Main Flask application
+├── config.py              # Configuration settings
+├── audio_processor.py     # Audio processing utilities
+├── ml_transcriber.py      # ML-based transcription
+├── sheet_music_generator.py # Sheet music generation
+├── requirements.txt       # Python dependencies
+├── static/
+│   ├── css/
+│   │   └── styles.css
+│   └── js/
+│       └── app.js
+├── templates/
+│   └── index.html
+├── uploads/               # Uploaded video files
+├── results/               # Processing results
+└── models/                # ML model files
+```
+
+### 5. Running the Application
+
+```bash
+python app.py
+```
+
+Then visit [http://localhost:5000](http://localhost:5000) in your browser
+
+## Usage
+
+1.  Upload a video file (MP4, AVI, MOV, or MKV) containing musical performance
+    
+2.  Wait for the system to process the video and extract audio
+    
+3.  Review the generated sheet music in the editor
+    
+4.  Make adjustments if needed using the notes list
+    
+5.  Export in your preferred format:
+    *   **MusicXML**: Compatible with most music notation software
+        
+    *   **MIDI**: For playback and use in digital audio workstations
+        
+    *   **PDF**: Printable sheet music (requires LilyPond)

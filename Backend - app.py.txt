@@ -1,0 +1,177 @@
+"""  
+Audio-to-Sheet Music Converter Backend  
+Main Flask application for processing MP4 files and converting to sheet music  
+"""
+from flask import Flask, request, jsonify, send_file  
+from flask_cors import CORS  
+import os  
+import tempfile  
+import subprocess  
+import uuid  
+from werkzeug.utils import secure_filename  
+from audio_processor import extract_audio, detect_pitches, detect_note_onsets  
+from ml_transcriber import transcribe_audio  
+from sheet_music_generator import generate_sheet_music, export_musicxml, export_midi, export_pdf  
+from config import Config
+app = Flask(**name**)  
+app.config.from_object(Config)  
+CORS(app)
+
+# Allowed file extensions
+
+ALLOWED_EXTENSIONS = {'mp4', 'avi', 'mov', 'mkv'}
+def allowed_file(filename):  
+return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+@app.route('/api/upload', methods=['POST'])  
+def upload_file():  
+"""Handle MP4 file upload"""  
+if 'file' not in request.files:  
+return jsonify({'error': 'No file provided'}), 400
+
+```
+file = request.files['file']
+if file.filename == '':
+    return jsonify({'error': 'No file selected'}), 400
+
+if file and allowed_file(file.filename):
+    # Generate unique filename
+    file_id = str(uuid.uuid4())
+    filename = secure_filename(file.filename)
+    filepath = os.path.join(app.config['UPLOAD_FOLDER'], f"{file_id}_{filename}")
+    
+    # Save uploaded file
+    file.save(filepath)
+    
+    return jsonify({
+        'message': 'File uploaded successfully',
+        'file_id': file_id,
+        'filename': filename
+    })
+
+return jsonify({'error': 'Invalid file format'}), 400
+```
+
+@app.route('/api/process/', methods=['POST'])  
+def process_file(file_id):  
+"""Process uploaded file and convert to sheet music"""  
+try:  
+# Find the uploaded file  
+upload_folder = app.config['UPLOAD_FOLDER']  
+files = [f for f in os.listdir(upload_folder) if f.startswith(file_id)]
+
+```
+    if not files:
+        return jsonify({'error': 'File not found'}), 404
+        
+    video_path = os.path.join(upload_folder, files[0])
+    
+    # Extract audio from video
+    audio_path = extract_audio(video_path)
+    
+    # Transcribe audio to musical notes
+    notes_data = transcribe_audio(audio_path)
+    
+    # Generate sheet music
+    sheet_music_data = generate_sheet_music(notes_data, file_id)
+    
+    # Save processing results
+    result_path = os.path.join(app.config['RESULTS_FOLDER'], f"{file_id}_result.json")
+    with open(result_path, 'w') as f:
+        import json
+        json.dump(sheet_music_data, f)
+    
+    return jsonify({
+        'message': 'Processing complete',
+        'file_id': file_id,
+        'notes_count': len(notes_data),
+        'sheet_music_id': f"{file_id}_sheet"
+    })
+    
+except Exception as e:
+    return jsonify({'error': str(e)}), 500
+```
+
+@app.route('/api/export//', methods=['GET'])  
+def export_file(file_id, format):  
+"""Export sheet music in specified format"""  
+try:  
+result_path = os.path.join(app.config['RESULTS_FOLDER'], f"{file_id}_result.json")
+
+```
+    if not os.path.exists(result_path):
+        return jsonify({'error': 'Processing result not found'}), 404
+        
+    import json
+    with open(result_path, 'r') as f:
+        sheet_music_data = json.load(f)
+    
+    # Export in requested format
+    if format == 'musicxml':
+        export_path = export_musicxml(sheet_music_data, file_id)
+    elif format == 'midi':
+        export_path = export_midi(sheet_music_data, file_id)
+    elif format == 'pdf':
+        export_path = export_pdf(sheet_music_data, file_id)
+    else:
+        return jsonify({'error': 'Unsupported format'}), 400
+        
+    return send_file(export_path, as_attachment=True)
+    
+except Exception as e:
+    return jsonify({'error': str(e)}), 500
+```
+
+@app.route('/api/sheetmusic/', methods=['GET'])  
+def get_sheet_music(sheet_music_id):  
+"""Get sheet music data for editing"""  
+try:  
+file_id = sheet_music_id.replace('_sheet', '')  
+result_path = os.path.join(app.config['RESULTS_FOLDER'], f"{file_id}_result.json")
+
+```
+    if not os.path.exists(result_path):
+        return jsonify({'error': 'Sheet music not found'}), 404
+        
+    import json
+    with open(result_path, 'r') as f:
+        sheet_music_data = json.load(f)
+        
+    return jsonify(sheet_music_data)
+    
+except Exception as e:
+    return jsonify({'error': str(e)}), 500
+```
+
+@app.route('/api/sheetmusic/', methods=['PUT'])  
+def update_sheet_music(sheet_music_id):  
+"""Update sheet music data (for editing)"""  
+try:  
+file_id = sheet_music_id.replace('_sheet', '')  
+result_path = os.path.join(app.config['RESULTS_FOLDER'], f"{file_id}_result.json")
+
+```
+    if not os.path.exists(result_path):
+        return jsonify({'error': 'Sheet music not found'}), 404
+        
+    # Get updated data from request
+    updated_data = request.json
+    
+    # Save updated data
+    import json
+    with open(result_path, 'w') as f:
+        json.dump(updated_data, f)
+        
+    return jsonify({'message': 'Sheet music updated successfully'})
+    
+except Exception as e:
+    return jsonify({'error': str(e)}), 500
+```
+
+if **name** == '**main**':  
+# Create required directories  
+os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)  
+os.makedirs(app.config['RESULTS_FOLDER'], exist_ok=True)
+
+```
+app.run(debug=True, port=5000)
+```

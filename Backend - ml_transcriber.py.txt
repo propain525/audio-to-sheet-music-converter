@@ -1,0 +1,234 @@
+"""  
+Machine Learning module for transcribing audio to musical notes  
+Uses deep learning models for improved transcription accuracy  
+"""
+import numpy as np  
+import librosa  
+from config import Config  
+from audio_processor import detect_note_onsets, detect_pitches, frequency_to_note, segment_notes  
+import tensorflow as tf  
+from tensorflow.keras.models import load_model
+class MLTranscriber:  
+def **init**(self):  
+self.pitch_model = self._load_model(Config.PITCH_DETECTION_MODEL)  
+self.onset_model = self._load_model(Config.ONSET_DETECTION_MODEL)
+
+```
+def _load_model(self, model_path):
+    """Load pre-trained model or return None if not available"""
+    if os.path.exists(model_path):
+        return load_model(model_path)
+    return None
+
+def preprocess_audio(self, y, sr):
+    """
+    Preprocess audio for ML models
+    """
+    # Ensure sample rate
+    if sr != Config.SAMPLE_RATE:
+        y = librosa.resample(y, orig_sr=sr, target_sr=Config.SAMPLE_RATE)
+    
+    # Compute spectrogram
+    D = librosa.stft(y, n_fft=Config.FRAME_LENGTH, hop_length=Config.HOP_LENGTH)
+    S_db = librosa.amplitude_to_db(np.abs(D), ref=np.max)
+    
+    return S_db, y
+
+def ml_onset_detection(self, S_db, sr):
+    """
+    Use ML model for onset detection (enhanced version)
+    """
+    if self.onset_model:
+        # Use ML model for onset detection
+        predictions = self.onset_model.predict(S_db[np.newaxis, :, :, np.newaxis])
+        onset_indices = np.where(predictions[0, :, 0] > 0.5)[0]
+        
+        # Convert indices to times
+        onset_times = librosa.frames_to_time(
+            onset_indices, 
+            sr=sr, 
+            hop_length=Config.HOP_LENGTH
+        )
+        
+        return onset_times
+    else:
+        # Fall back to librosa onset detection
+        onset_env = librosa.onset.onset_strength(S_db=S_db, sr=sr)
+        onset_times = librosa.onset.onset_detect(
+            onset_envelope=onset_env,
+            sr=sr,
+            units='time'
+        )
+        return onset_times
+
+def ml_pitch_detection(self, y, sr, onset_time):
+    """
+    Use ML model for pitch detection at specific time
+    """
+    if self.pitch_model:
+        # Extract window around onset
+        frame_idx = int(onset_time * sr)
+        window_size = int(0.2 * sr)  # 200ms window
+        start = max(0, frame_idx - window_size//2)
+        end = min(len(y), frame_idx + window_size//2)
+        window = y[start:end]
+        
+        if len(window) < window_size:
+            # Pad if needed
+            window = np.pad(window, (0, window_size - len(window)))
+        
+        # Compute spectrogram for the window
+        D = librosa.stft(window, n_fft=Config.FRAME_LENGTH, hop_length=Config.HOP_LENGTH)
+        S_db = librosa.amplitude_to_db(np.abs(D), ref=np.max)
+        
+        # Predict pitch
+        prediction = self.pitch_model.predict(S_db[np.newaxis, :, :, np.newaxis])
+        
+        # Find the predicted pitch (index with highest probability)
+        pitch_idx = np.argmax(prediction[0])
+        frequency = librosa.midi_to_hz(pitch_idx + 21)  # MIDI range starts at 0 (A0)
+        
+        return frequency
+    else:
+        # Fall back to librosa YIN algorithm
+        frame_idx = int(onset_time * sr)
+        window_before = max(0, frame_idx - int(0.05 * sr))
+        window_after = min(len(y), frame_idx + int(0.1 * sr))
+        window = y[window_before:window_after]
+        
+        f0, voiced_flag, _ = librosa.pyin(
+            window,
+            fmin=librosa.note_to_hz('C2'),
+            fmax=librosa.note_to_hz('C7'),
+            sr=sr
+        )
+        
+        valid_f0 = f0[voiced_flag]
+        if len(valid_f0) > 0:
+            return np.median(valid_f0)
+        return 0
+```
+
+def transcribe_audio(audio_path):  
+"""  
+Main function to transcribe audio file to musical notes  
+"""  
+import os  
+from audio_processor import load_audio
+
+```
+# Load audio
+y, sr = load_audio(audio_path)
+
+# Initialize transcriber
+transcriber = MLTranscriber()
+
+# Detect onsets
+onset_times = transcriber.ml_onset_detection(None, sr)
+
+# Detect pitches for each onset
+pitches = []
+for onset_time in onset_times:
+    pitch = transcriber.ml_pitch_detection(y, sr, onset_time)
+    pitches.append(pitch)
+
+# Segment notes and calculate durations
+notes = segment_notes(y, sr, onset_times, pitches)
+
+# Add additional metadata
+for note in notes:
+    note['confidence'] = 0.85  # Confidence score placeholder
+    note['track'] = 0  # For polyphonic transcription
+
+return notes
+```
+
+# Additional utility functions for advanced transcription features
+
+def detect_polyphony(y, sr, onset_times):  
+"""  
+Detect if multiple notes are played simultaneously (polyphony)  
+Returns list of note groups at each onset time  
+"""  
+from sklearn.cluster import DBSCAN
+
+```
+note_groups = []
+
+for onset_time in onset_times:
+    frame_idx = int(onset_time * sr)
+    
+    # Analyze 100ms window around onset
+    window_before = max(0, frame_idx - int(0.05 * sr))
+    window_after = min(len(y), frame_idx + int(0.05 * sr))
+    window = y[window_before:window_after]
+    
+    # Use harmonic product spectrum for polyphonic pitch detection
+    hps = librosa.core.harmonic(y=window)
+    
+    # Detect multiple pitches using peak picking
+    pitches, magnitudes = librosa.piptrack(
+        y=window, 
+        sr=sr,
+        fmin=librosa.note_to_hz('C3'),
+        fmax=librosa.note_to_hz('C6')
+    )
+    
+    # Find prominent peaks
+    pitches_at_time = []
+    for t in range(pitches.shape[1]):
+        index = magnitudes[:, t].argmax()
+        pitch = pitches[index, t]
+        if pitch > 0:
+            pitches_at_time.append(pitch)
+    
+    # Cluster similar pitches
+    if len(pitches_at_time) > 1:
+        pitches_array = np.array(pitches_at_time).reshape(-1, 1)
+        clustering = DBSCAN(eps=2, min_samples=1).fit(pitches_array)
+        unique_pitches = []
+        for label in set(clustering.labels_):
+            cluster_pitches = pitches_array[clustering.labels_ == label]
+            unique_pitches.append(np.median(cluster_pitches)[0])
+        pitches_at_time = unique_pitches
+    
+    note_groups.append(pitches_at_time)
+
+return note_groups
+```
+
+def estimate_tempo(y, sr):  
+"""  
+Estimate tempo from audio signal  
+"""  
+onset_env = librosa.onset.onset_strength(y=y, sr=sr)  
+tempo = librosa.beat.tempo(onset_envelope=onset_env, sr=sr)
+
+```
+return float(tempo[0])
+```
+
+def detect_key_signature(y, sr):  
+"""  
+Estimate key signature from audio  
+"""  
+# Compute chromagram  
+chroma = librosa.feature.chroma_cqt(y=y, sr=sr)
+
+```
+# Average over time
+chroma_avg = np.mean(chroma, axis=1)
+
+# Find the most prominent notes
+key_profiles = {
+    'C': [6.35, 1.59, 2.98, 2.42, 2.89, 2.07, 1.28, 6.35, 1.59, 2.98, 2.42, 2.89],
+    'G': [6.35, 1.59, 2.98, 2.42, 2.89, 2.07, 1.28, 6.35, 1.59, 2.98, 2.42, 2.89],
+    # Simplified - would use Krumhansl-Kessler key profiles in practice
+}
+
+# Placeholder - return estimated key
+key_index = np.argmax(chroma_avg)
+keys = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+
+return keys[key_index]
+```
